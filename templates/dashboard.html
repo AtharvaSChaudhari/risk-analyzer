@@ -1,0 +1,144 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="space-y-6">
+  <div class="bg-white border border-slate-200 rounded-xl p-6 shadow-sm fade-in">
+    {% if user.is_authenticated %}
+      <h2 class="text-xl font-semibold">Welcome, {{ user.first_name|default:user.username }}</h2>
+    {% endif %}
+    {% if not has_bank %}
+      <div class="mt-3 text-slate-700">Please <a class="text-slate-900 underline" href="/add-bank/">add a bank account</a> to see your dashboard.</div>
+    {% else %}
+      <div class="mt-4">
+        <div class="text-sm text-slate-600 mb-2">Select linked bank</div>
+        <div class="flex gap-2 overflow-x-auto">
+          {% for b in bank_links %}
+            <a href="/dashboard/?bank={{ b.id }}" class="px-3 py-1.5 rounded-full border text-sm {% if selected_bank and selected_bank.id == b.id %}bg-slate-900 text-white border-slate-900{% else %}bg-white text-slate-700 border-slate-300 hover:border-slate-400{% endif %}">
+              {{ b.bank_name }} · {{ b.account_number|slice:"-4:" }}
+            </a>
+          {% endfor %}
+        </div>
+        {% if selected_bank %}
+        <div class="mt-3 text-xs text-slate-500">Analyzing: <span class="font-medium text-slate-700">{{ selected_bank.bank_name }}</span> · A/C ****{{ selected_bank.account_number|slice:"-4:" }} · IFSC {{ selected_bank.ifsc_code }}
+          <a href="/dashboard/?bank={{ selected_bank.id }}" class="ml-2 underline">Refresh</a>
+        </div>
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+
+  {% if result %}
+  <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+    <div class="bg-white border border-slate-200 rounded-xl p-6 shadow-sm flex flex-col items-center justify-center">
+      <div class="relative w-40 h-40">
+        <svg class="absolute inset-0 w-full h-full -rotate-90" viewBox="0 0 36 36">
+          <path class="text-slate-200" stroke-width="4" stroke="currentColor" fill="none" d="M18 2 a 16 16 0 0 1 0 32 a 16 16 0 0 1 0 -32"/>
+          <path class="text-emerald-500" stroke-width="4" stroke-linecap="round" stroke="currentColor" fill="none"
+            stroke-dasharray="{{ result.score.risk_score }}, 100" d="M18 2 a 16 16 0 0 1 0 32 a 16 16 0 0 1 0 -32"/>
+        </svg>
+        <div class="absolute inset-0 flex items-center justify-center">
+          <div class="text-center">
+            <div class="text-4xl font-bold">{{ result.score.risk_score }}</div>
+            <div class="text-xs text-slate-500">Risk Score</div>
+          </div>
+        </div>
+      </div>
+      {% if result.score.eligible %}
+      <div class="mt-3 text-sm text-emerald-600">Eligible for Loan</div>
+      {% else %}
+      <div class="mt-3 text-sm text-red-600">Not Eligible</div>
+      {% endif %}
+      {% if result.score.reasons %}
+      <ul class="mt-2 text-xs text-slate-600 list-disc pl-4">
+        {% for r in result.score.reasons %}<li>{{ r }}</li>{% endfor %}
+      </ul>
+      {% endif %}
+    </div>
+
+    <div class="bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
+      <div class="text-sm text-slate-600">Total Savings (window)</div>
+      <div class="text-3xl font-bold">₹ {{ result.metrics.total_savings }}</div>
+      <div class="text-sm text-slate-600 mt-1">Avg saving rate: {{ result.metrics.avg_saving_rate }}</div>
+      <canvas id="savingsChart" class="mt-4"></canvas>
+    </div>
+
+    <div class="bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
+      <div class="text-sm text-slate-600">Spending vs Credit</div>
+      <canvas id="spendChart" class="mt-4"></canvas>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+    <div class="bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
+      <div class="text-sm text-slate-600">UPI App Breakdown</div>
+      <canvas id="upiChart" class="mt-4"></canvas>
+    </div>
+    <div class="bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
+      <div class="text-sm text-slate-600">Category Breakdown</div>
+      <canvas id="catChart" class="mt-4"></canvas>
+    </div>
+  </div>
+
+  {{ result.metrics.monthly_savings|json_script:"monthlySavings" }}
+  {{ result.metrics.monthly_spend|json_script:"monthlySpend" }}
+  {{ result.metrics.monthly_credit|json_script:"monthlyCredit" }}
+  {{ result.metrics.upi_app_breakdown|json_script:"upiBreakdown" }}
+  {{ result.metrics.category_breakdown|json_script:"catBreakdown" }}
+  <script>
+    const monthlySavings = JSON.parse(document.getElementById('monthlySavings').textContent);
+    const monthlySpend = JSON.parse(document.getElementById('monthlySpend').textContent);
+    const monthlyCredit = JSON.parse(document.getElementById('monthlyCredit').textContent);
+    const upi = JSON.parse(document.getElementById('upiBreakdown').textContent);
+    const cats = JSON.parse(document.getElementById('catBreakdown').textContent);
+
+    function moneyFmt(v){ return v; }
+
+    const months = Array.from(new Set([...Object.keys(monthlySpend), ...Object.keys(monthlyCredit), ...Object.keys(monthlySavings)])).sort();
+    const ctx1 = document.getElementById('savingsChart');
+    if (ctx1) {
+      new Chart(ctx1, {
+        type: 'line',
+        data: {
+          labels: months,
+          datasets: [{
+            label: 'Monthly Savings',
+            data: months.map(m=>monthlySavings[m]||0),
+            borderColor: '#10b981',
+            backgroundColor: 'rgba(16,185,129,0.2)',
+            tension: 0.3,
+            fill: true
+          }]
+        },
+        options: {responsive:true,plugins:{legend:{display:false}}}
+      });
+    }
+
+    const ctx2 = document.getElementById('spendChart');
+    if (ctx2) {
+      new Chart(ctx2, {
+        type: 'bar',
+        data: {
+          labels: months,
+          datasets: [
+            {label:'Spend', data: months.map(m=>monthlySpend[m]||0), backgroundColor:'#ef4444'},
+            {label:'Credit', data: months.map(m=>monthlyCredit[m]||0), backgroundColor:'#3b82f6'}
+          ]
+        },
+        options: {responsive:true}
+      });
+    }
+
+    const ctx3 = document.getElementById('upiChart');
+    if (ctx3) {
+      const labels = Object.keys(upi);
+      new Chart(ctx3, {type:'doughnut', data:{labels, datasets:[{data:Object.values(upi), backgroundColor:['#0ea5e9','#22c55e','#a855f7','#f59e0b','#ef4444','#14b8a6','#6366f1','#06b6d4']}]} , options:{responsive:true}});
+    }
+
+    const ctx4 = document.getElementById('catChart');
+    if (ctx4) {
+      const labels = Object.keys(cats);
+      new Chart(ctx4, {type:'doughnut', data:{labels, datasets:[{data:Object.values(cats), backgroundColor:['#334155','#64748b','#0ea5e9','#f97316','#22c55e','#ef4444','#eab308','#a3e635']}]} , options:{responsive:true}});
+    }
+  </script>
+  {% endif %}
+</div>
+{% endblock %}

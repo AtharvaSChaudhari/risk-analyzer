@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="max-w-md mx-auto bg-white border border-slate-200 rounded-xl p-6 shadow-sm fade-in">
+  <h1 class="text-2xl font-bold mb-4">Login</h1>
+  <form method="post" class="space-y-4">
+    {% csrf_token %}
+    {% if form.non_field_errors %}
+      <div class="p-2 text-sm bg-red-50 text-red-700 border border-red-200 rounded">{{ form.non_field_errors }}</div>
+    {% endif %}
+    <div>
+      <label class="block text-sm font-medium">Email</label>
+      <input type="email" name="email" class="mt-1 w-full border rounded-md p-2" required />
+      {% if form.email.errors %}<div class="text-xs text-red-600 mt-1">{{ form.email.errors|join:', ' }}</div>{% endif %}
+    </div>
+    <div>
+      <label class="block text-sm font-medium">Password</label>
+      <input type="password" name="password" class="mt-1 w-full border rounded-md p-2" required />
+      {% if form.password.errors %}<div class="text-xs text-red-600 mt-1">{{ form.password.errors|join:', ' }}</div>{% endif %}
+    </div>
+    <button class="w-full bg-slate-900 text-white py-2.5 rounded-md hover:bg-black">Login</button>
+  </form>
+  <p class="text-sm text-slate-600 mt-3">No account? <a href="/register/" class="text-slate-900 hover:underline">Create one</a></p>
+  <p class="text-xs text-slate-500 mt-2">Tip: Use the same email you registered with. We sign you in using your email.</p>
+</div>
+{% endblock %}
